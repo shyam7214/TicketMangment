@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 using TicketMangment.Data;
 using TicketMangment.Models.Mdata;
 
@@ -7,7 +8,7 @@ namespace TicketMangment.Controllers
 {
     [ApiController]
     [Route("api/[controller]")]
-    [Authorize(Roles = "Manager")]
+    [Authorize]
     public class UsersController : ControllerBase
     {
         private readonly AppDbContext _context;
@@ -17,7 +18,28 @@ namespace TicketMangment.Controllers
             _context = context;
         }
 
+        [HttpGet("profile")]
+        public IActionResult GetProfile()
+        {
+            var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var user = _context.Users.Find(userId);
+            if (user == null) return NotFound();
+
+            return Ok(new
+            {
+                user.Id,
+                user.Username,
+                user.Email,
+                user.Phone,
+                user.Address,
+                user.City,
+                user.Role,
+                user.IsActive
+            });
+        }
+
         [HttpGet]
+        [Authorize(Roles = "Manager")]
         public IActionResult GetAll()
         {
             var users = _context.Users
@@ -37,6 +59,7 @@ namespace TicketMangment.Controllers
         }
 
         [HttpGet("{id}")]
+        [Authorize(Roles = "Manager")]
         public IActionResult GetById(Guid id)
         {
             var user = _context.Users.Find(id);
@@ -56,10 +79,15 @@ namespace TicketMangment.Controllers
         }
 
         [HttpPut("{id}")]
+        [Authorize(Roles = "Manager")]
         public IActionResult Update(Guid id, User updatedUser)
         {
             var user = _context.Users.Find(id);
             if (user == null) return NotFound();
+
+            var allowedRoles = new[] { "Employee", "Staff", "Manager" };
+            if (!allowedRoles.Contains(updatedUser.Role))
+                return BadRequest("Role must be Employee, Staff, or Manager");
 
             user.Username = updatedUser.Username;
             user.Email = updatedUser.Email;
@@ -75,6 +103,7 @@ namespace TicketMangment.Controllers
         }
 
         [HttpDelete("{id}")]
+        [Authorize(Roles = "Manager")]
         public IActionResult Delete(Guid id)
         {
             var user = _context.Users.Find(id);
@@ -87,6 +116,7 @@ namespace TicketMangment.Controllers
         }
 
         [HttpPatch("{id}/deactivate")]
+        [Authorize(Roles = "Manager")]
         public IActionResult Deactivate(Guid id)
         {
             var user = _context.Users.Find(id);
@@ -99,6 +129,7 @@ namespace TicketMangment.Controllers
         }
 
         [HttpPatch("{id}/activate")]
+        [Authorize(Roles = "Manager")]
         public IActionResult Activate(Guid id)
         {
             var user = _context.Users.Find(id);

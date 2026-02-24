@@ -19,19 +19,39 @@ namespace TicketMangment.Controllers
             _context = context;
         }
 
+        Guid GetCurrentUserId() => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        string GetCurrentUserRole() => User.FindFirstValue(ClaimTypes.Role)!;
+
         [HttpGet]
         [Authorize(Roles = "Manager")]
-        public IActionResult GetAll()
+        public IActionResult GetAll(string? priority = null, string? status = null)
         {
-            var tickets = _context.Ticket.ToList();
-            return Ok(tickets);
+            var query = _context.Ticket.AsQueryable();
+
+            if (!string.IsNullOrEmpty(priority))
+                query = query.Where(t => t.Priority == priority);
+
+            if (!string.IsNullOrEmpty(status))
+                query = query.Where(t => t.Status == status);
+
+            return Ok(query.ToList());
         }
 
         [HttpGet("{id}")]
         public IActionResult GetById(Guid id)
         {
             var ticket = _context.Ticket.Find(id);
-            if (ticket == null) return NotFound();
+            if (ticket == null) return NotFound("Ticket not found");
+
+            var userId = GetCurrentUserId();
+            var role = GetCurrentUserRole();
+
+            if (role == "Employee" && ticket.UserId != userId)
+                return Forbid();
+
+            if (role == "Staff" && ticket.StaffId != userId)
+                return Forbid();
+
             return Ok(ticket);
         }
 
@@ -39,7 +59,7 @@ namespace TicketMangment.Controllers
         [Authorize(Roles = "Employee")]
         public IActionResult GetMyTickets()
         {
-            var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var userId = GetCurrentUserId();
             var tickets = _context.Ticket.Where(t => t.UserId == userId).ToList();
             return Ok(tickets);
         }
@@ -48,7 +68,7 @@ namespace TicketMangment.Controllers
         [Authorize(Roles = "Staff")]
         public IActionResult GetAssignedTickets()
         {
-            var staffId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var staffId = GetCurrentUserId();
             var tickets = _context.Ticket.Where(t => t.StaffId == staffId).ToList();
             return Ok(tickets);
         }
@@ -57,7 +77,11 @@ namespace TicketMangment.Controllers
         [Authorize(Roles = "Employee")]
         public IActionResult Create(CreateTicketDto dto)
         {
-            var userId = Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var userId = GetCurrentUserId();
+
+            var allowedPriorities = new[] { "Low", "Medium", "High" };
+            if (!allowedPriorities.Contains(dto.Priority))
+                return BadRequest("Priority must be Low, Medium, or High");
 
             var ticket = new Ticket
             {
@@ -65,7 +89,7 @@ namespace TicketMangment.Controllers
                 Title = dto.Title,
                 Description = dto.Description,
                 Priority = dto.Priority,
-                Status = false,
+                Status = "Open",
                 UserId = userId,
                 CreatedAt = DateTime.UtcNow
             };
@@ -85,12 +109,15 @@ namespace TicketMangment.Controllers
 
             var staffUser = _context.Users.FirstOrDefault(u => u.Id == dto.StaffId && u.Role == "Staff");
             if (staffUser == null)
-                return BadRequest("Staff member not found");
+                return BadRequest("No Staff member found with this ID");
 
             ticket.StaffId = dto.StaffId;
+            ticket.ManagerId = GetCurrentUserId();
+            ticket.Status = "In Progress";
+
             _context.SaveChanges();
 
-            return Ok(new { message = "Ticket assigned successfully" });
+            return Ok(new { message = "Ticket assigned to staff successfully" });
         }
 
         [HttpPut("{id}/status")]
@@ -104,10 +131,16 @@ namespace TicketMangment.Controllers
             if (!allowedStatuses.Contains(dto.Status))
                 return BadRequest("Status must be: Open, In Progress, Resolved, or Closed");
 
-            ticket.Status = dto.Status == "Closed" || dto.Status == "Resolved";
+            var role = GetCurrentUserRole();
+            var userId = GetCurrentUserId();
+
+            if (role == "Staff" && ticket.StaffId != userId)
+                return Forbid();
+
+            ticket.Status = dto.Status;
             _context.SaveChanges();
 
-            return Ok(new { message = "Status updated", status = dto.Status });
+            return Ok(new { message = "Ticket status updated", status = ticket.Status });
         }
 
         [HttpDelete("{id}")]
@@ -115,12 +148,12 @@ namespace TicketMangment.Controllers
         public IActionResult Delete(Guid id)
         {
             var ticket = _context.Ticket.Find(id);
-            if (ticket == null) return NotFound();
+            if (ticket == null) return NotFound("Ticket not found");
 
             _context.Ticket.Remove(ticket);
             _context.SaveChanges();
 
-            return Ok(new { message = "Ticket deleted" });
+            return Ok(new { message = "Ticket deleted successfully" });
         }
     }
 }

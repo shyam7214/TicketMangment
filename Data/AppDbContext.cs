@@ -1,6 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using TicketMangment.Models.Mdata;
-using TicketMangment.Models.MData;
 
 namespace TicketMangment.Data
 {

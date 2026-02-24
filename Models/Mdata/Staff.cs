@@ -1,6 +1,4 @@
-﻿using TicketMangment.Models.Mdata;
-
-namespace TicketMangment.Models.MData
+namespace TicketMangment.Models.Mdata
 {
     public class Staff
     {
@@ -11,10 +9,5 @@ namespace TicketMangment.Models.MData
         public required string Phone { get; set; }
         public required string Address { get; set; }
         public required string City { get; set; }
-
-        
-
-
-
     }
 }
