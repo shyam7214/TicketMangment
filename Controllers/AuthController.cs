@@ -3,7 +3,6 @@ using TicketMangment.Data;
 using TicketMangment.Models.DTO;
 using TicketMangment.Models.Mdata;
 using TicketMangment.Services;
-
 namespace TicketMangment.Controllers
 {
     [ApiController]
